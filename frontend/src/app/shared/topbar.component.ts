@@ -1,4 +1,5 @@
-import { Component, input, output } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from './icon.component';
 
@@ -16,6 +17,9 @@ import { IconComponent } from './icon.component';
       </div>
       <div class="row">
         <span class="prototype">{{ projectName() ? 'PROYECTO ACTIVO' : 'APLICACIÓN WEB' }}</span>
+        <button class="btn soft theme-toggle" type="button" (click)="toggleTheme()" [attr.aria-pressed]="darkTheme()">
+          {{ darkTheme() ? 'Tema claro' : 'Tema oscuro' }}
+        </button>
         @if (!projectName()) {
           <button class="icon-btn" type="button" title="Configuración" aria-label="Abrir configuración" (click)="settingsRequested.emit()"><app-icon name="settings" /></button>
         }
@@ -24,8 +28,24 @@ import { IconComponent } from './icon.component';
   `,
 })
 export class TopbarComponent {
+  private readonly document = inject(DOCUMENT);
+  readonly darkTheme = signal(this.document.defaultView?.localStorage.getItem('reqlab-theme') === 'dark');
   readonly projectName = input('');
   readonly projectId = input('');
   readonly exportEnabled = input(false);
   readonly settingsRequested = output<void>();
+
+  constructor() {
+    this.applyTheme();
+  }
+
+  toggleTheme(): void {
+    this.darkTheme.update((dark) => !dark);
+    this.applyTheme();
+    this.document.defaultView?.localStorage.setItem('reqlab-theme', this.darkTheme() ? 'dark' : 'light');
+  }
+
+  private applyTheme(): void {
+    this.document.documentElement.dataset['theme'] = this.darkTheme() ? 'dark' : 'light';
+  }
 }
