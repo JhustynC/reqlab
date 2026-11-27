@@ -1041,17 +1041,34 @@ class SQLiteRepository:
         artifact: Artifact,
         origin: str,
         instruction: str = "",
+        *,
+        accepted_proposal_id: str | None = None,
     ) -> dict[str, Any]:
-        current = self.get_artifact(artifact_id)
-        version = int(current["version"]) + 1
         now = utc_now()
-        previous_key = current["artifact_key"]
-        if artifact.artifact_type != current["artifact_type"]:
-            artifact.artifact_id = self.next_artifact_key(
-                current["project_id"], artifact.artifact_type
-            )
-        snapshot = artifact.to_dict() | {"version": version}
         with self.connection() as connection:
+            if accepted_proposal_id is not None:
+                # Persistir la decisión y la versión juntas; solo las demás
+                # propuestas que sigan pendientes se reemplazan al final.
+                decision = connection.execute(
+                    """UPDATE revision_proposals SET status = 'accepted', decided_at = ?
+                       WHERE id = ? AND artifact_id = ? AND status = 'pending'""",
+                    (now, accepted_proposal_id, artifact_id),
+                )
+                if decision.rowcount != 1:
+                    raise ValueError("La propuesta ya fue decidida o no pertenece al artefacto.")
+            current = connection.execute(
+                "SELECT project_id, artifact_key, artifact_type, version FROM artifacts WHERE id = ?",
+                (artifact_id,),
+            ).fetchone()
+            if current is None:
+                raise KeyError(f"Artefacto no encontrado: {artifact_id}")
+            version = int(current["version"]) + 1
+            previous_key = current["artifact_key"]
+            if artifact.artifact_type != current["artifact_type"]:
+                artifact.artifact_id = self.next_artifact_key(
+                    current["project_id"], artifact.artifact_type
+                )
+            snapshot = artifact.to_dict() | {"version": version}
             connection.execute(
                 """UPDATE artifacts SET artifact_key = ?, artifact_type = ?, title = ?, description = ?, priority = ?, source_fragments_json = ?,
                    status = ?, acceptance_criteria_json = ?, related_artifacts_json = ?, details_json = ?,

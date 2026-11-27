@@ -579,8 +579,12 @@ class ProjectApplicationService:
                 metrics["jev"] = retriever.reranker.get_last_telemetry()
             self.repository.finish_run(run_id, status, metrics=metrics)
 
-    def accept_revision(self, artifact_id: str, proposal: Artifact, instruction: str) -> dict[str, Any]:
-        updated = self.repository.update_artifact(artifact_id, proposal, "ai_revision", instruction)
+    def accept_revision(
+        self, artifact_id: str, proposal: Artifact, instruction: str, *, proposal_id: str | None = None
+    ) -> dict[str, Any]:
+        updated = self.repository.update_artifact(
+            artifact_id, proposal, "ai_revision", instruction, accepted_proposal_id=proposal_id,
+        )
         self._refresh_validation(updated["project_id"])
         return self.repository.get_artifact(artifact_id)
 
@@ -595,8 +599,8 @@ class ProjectApplicationService:
         if accept:
             current = self.repository.get_artifact(proposal["artifact_id"])
             artifact = Artifact.from_dict(proposal["proposal"], current["artifact_type"], 1)
-            self.accept_revision(current["id"], artifact, proposal["instruction"])
-            return self.repository.decide_revision_proposal(proposal_id, "accepted")
+            self.accept_revision(current["id"], artifact, proposal["instruction"], proposal_id=proposal_id)
+            return self.repository.get_revision_proposal(proposal_id)
         return self.repository.decide_revision_proposal(proposal_id, "rejected")
 
     def save_manual_revision(self, artifact_id: str, values: dict[str, Any]) -> dict[str, Any]:

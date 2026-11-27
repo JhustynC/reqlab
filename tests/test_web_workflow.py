@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 import json
+import sqlite3
 from pathlib import Path
 
 
@@ -11,7 +12,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / "src"))
 
 from reqlab.agents import ProjectDefinitionAgent
-from reqlab.models import Fragment
+from reqlab.models import Artifact, Fragment
 from reqlab.services import ProjectApplicationService, project_export_payload
 from reqlab.storage import SQLiteRepository
 
@@ -568,6 +569,37 @@ class WebWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(["RNF-002"], hu["related_artifacts"])
         self.assertEqual("reference_rekey", self.repository.list_versions(hu["id"])[0]["change_origin"])
+
+    def test_revision_decision_and_artifact_version_are_persisted_together(self):
+        project = self.service.create_project("Mesa de ayuda", domain="soporte")
+        project_id = project["id"]
+        original = Artifact.from_dict({"title": "Registro", "description": "Registrar la solicitud."}, "RF", 1)
+        revised = Artifact.from_dict({"title": "Registro trazable", "description": "Conservar el identificador."}, "RF", 1)
+        self.repository.save_artifacts(project_id, [original])
+        stored = self.repository.list_artifacts(project_id)[0]
+        artifact_id = stored["id"]
+        first = self.repository.create_revision_proposal(project_id, artifact_id, revised, "Aclarar identificador")
+        accepted = self.service.decide_revision_proposal(first["id"], accept=True)
+        self.assertEqual("accepted", accepted["status"])
+        updated = self.repository.get_artifact(artifact_id)
+        self.assertEqual(stored["version"] + 1, updated["version"])
+        self.assertEqual(revised.title, updated["title"])
+
+        second = self.repository.create_revision_proposal(project_id, artifact_id, original, "Segunda propuesta")
+        rejected = self.service.decide_revision_proposal(second["id"], accept=False)
+        self.assertEqual("rejected", rejected["status"])
+        self.assertEqual(updated["version"], self.repository.get_artifact(artifact_id)["version"])
+
+        third = self.repository.create_revision_proposal(project_id, artifact_id, original, "Prueba de reversión")
+        with self.repository.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_artifact_update BEFORE UPDATE ON artifacts
+                BEGIN SELECT RAISE(ABORT, 'Fallo controlado'); END
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.service.decide_revision_proposal(third["id"], accept=True)
+        self.assertEqual("pending", self.repository.get_revision_proposal(third["id"])["status"])
+        self.assertEqual(updated["version"], self.repository.get_artifact(artifact_id)["version"])
 
     def test_bulk_approval_updates_every_artifact_and_preserves_history(self):
         project = self.service.create_project("Mesa de ayuda", domain="soporte")
