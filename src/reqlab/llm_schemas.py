@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
@@ -109,10 +110,10 @@ class DefinitionBatchResponse(BaseModel):
 
 class DefinitionProfileRecord(BaseModel):
     dimension: str = Field(min_length=1)
-    # El perfil es una sintesis navegable, no una copia de todos los hallazgos.
-    # Acotar cada dimension evita que la respuesta completa agote la ventana de
-    # salida y quede como JSON truncado.
-    value: str = Field(default="", max_length=2000)
+    # Algunas dimensiones (alcance o reglas) necesitan más espacio que otras.
+    # Conservarlas completas sin convertir cada dimensión en una copia del corpus;
+    # el contrato global inferior mantiene acotada la respuesta completa.
+    value: str = Field(default="", max_length=8000)
     source_fragments: list[str] = Field(default_factory=list)
     confidence: Literal["high", "medium", "low", "missing"]
 
@@ -127,3 +128,10 @@ class DefinitionQuestionRecord(BaseModel):
 class DefinitionAnalysisResponse(BaseModel):
     profile: list[DefinitionProfileRecord]
     questions: list[DefinitionQuestionRecord] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def bounded_complete_response(self) -> "DefinitionAnalysisResponse":
+        serialized = json.dumps(self.model_dump(), ensure_ascii=False, separators=(",", ":"))
+        if len(serialized) > 30_000:
+            raise ValueError("La síntesis completa debe ocupar como máximo 30000 caracteres JSON.")
+        return self

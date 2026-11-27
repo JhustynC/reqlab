@@ -165,16 +165,34 @@ class RagImprovementTests(unittest.TestCase):
         prompt = ProjectDefinitionAgent(object())._synthesis_prompt(
             "Proyecto", "dominio", [{"findings": [], "uncertainties": []}], 10
         )
-        self.assertIn("máximo 2 000 caracteres", prompt)
+        self.assertIn("máximo 8 000 caracteres", prompt)
         self.assertIn("por debajo de 30 000 caracteres", prompt)
         with self.assertRaises(ValueError):
             DefinitionAnalysisResponse.model_validate({
                 "profile": [{
                     "dimension": "scope",
-                    "value": "x" * 2001,
+                    "value": "x" * 8001,
                     "source_fragments": [],
                     "confidence": "high",
                 }],
+                "questions": [],
+            })
+
+    def test_dense_definition_dimension_is_preserved_without_truncation(self):
+        value = "Regla documentada. " * 180 + "FIN COMPLETO"
+        self.assertGreater(len(value), 2000)
+        result = DefinitionAnalysisResponse.model_validate({
+            "profile": [{"dimension": "business_and_legal_constraints", "value": value,
+                         "source_fragments": ["SRC-001-F001"], "confidence": "medium"}],
+            "questions": [],
+        })
+        self.assertEqual(value, result.profile[0].value)
+
+    def test_definition_total_budget_still_rejects_oversized_response(self):
+        with self.assertRaisesRegex(ValueError, "30000 caracteres"):
+            DefinitionAnalysisResponse.model_validate({
+                "profile": [{"dimension": str(i), "value": "x" * 7900,
+                             "source_fragments": [], "confidence": "medium"} for i in range(4)],
                 "questions": [],
             })
 

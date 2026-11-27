@@ -603,7 +603,8 @@ Construye un perfil provisional para cada una de estas dimensiones: {', '.join(s
 - Usa únicamente los resúmenes de evidencia.
 - No ocultes contradicciones ni selecciones una alternativa sin confirmación.
 - Usa confianza high cuando varias evidencias claras coinciden, medium cuando la evidencia es parcial, low cuando la interpretación es dudosa y missing cuando no hay información.
-- Sintetiza, no copies literalmente los resúmenes. Cada value debe tener como máximo 2 000 caracteres.
+- Sintetiza, no copies literalmente los resúmenes. Procura unas 1 200 palabras en el perfil completo; reparte el espacio según la densidad de cada dimensión, sin rellenar ni omitir contradicciones para igualar longitudes.
+- Cada value debe tener como máximo 8 000 caracteres. Este máximo no es una meta; las dimensiones breves deben permanecer breves.
 - Cada question debe tener como máximo 400 caracteres y cada rationale como máximo 600 caracteres.
 - Devuelve exactamente una entrada de profile por dimensión y mantén la respuesta completa por debajo de 30 000 caracteres.
 - Formula hasta {maximum_questions} preguntas solo para información missing o low, contradicciones y decisiones que cambien el comportamiento o la calidad del sistema.
